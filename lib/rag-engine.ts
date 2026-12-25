@@ -1,83 +1,49 @@
 import { supabase } from './supabase';
 
-/**
- * STEP 1: Chunking
- */
-export function chunkText(text: string, maxChunkSize: number = 1000): string[] {
-  const paragraphs = text.split(/\n\s*\n/);
-  const chunks: string[] = [];
-  let currentChunk = '';
+// Each embedding is about 60 KB of JSON, so save a limited number of rows per request.
+const ROWS_PER_INSERT = 20;
 
-  for (const paragraph of paragraphs) {
-    if (currentChunk.length + paragraph.length > maxChunkSize) {
-      chunks.push(currentChunk.trim());
-      currentChunk = '';
-    }
-    currentChunk += paragraph + '\n\n';
-  }
+/** Saves a file and its embedded chunks. If any part fails, nothing is kept. */
+export async function storeDocument(
+  file: { name: string; size: number; type: string },
+  chunks: string[],
+  embeddings: number[][],
+): Promise<string> {
+  const { data: fileRecord, error } = await supabase
+    .from('files')
+    .insert({ file_name: file.name, file_size: file.size, content_type: file.type })
+    .select()
+    .single();
+  if (error) throw error;
 
-  if (currentChunk.trim()) {
-    chunks.push(currentChunk.trim());
-  }
-
-  return chunks;
-}
-
-/**
- * STEP 2: Embedding
- */
-export async function generateEmbedding(text: string): Promise<number[]> {
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1/models/gemini-embedding-001:embedContent?key=${process.env.GOOGLE_GENERATIVE_AI_API_KEY}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'models/gemini-embedding-001',
-        content: { parts: [{ text }], role: 'user' },
-        taskType: 'RETRIEVAL_DOCUMENT',
-      }),
-    }
-  );
-  const result = await response.json();
-  console.log('Google API response:', JSON.stringify(result, null, 2));
-  return result.embedding.values;
-}
-
-/**
- * STEP 3: Processing and Storing
- */
-export async function processAndStoreDocument(fileId: string, rawText: string) {
   try {
-    console.log(`Processing document for file: ${fileId}`);
-
-    const chunks = chunkText(rawText);
-    console.log(`Split document into ${chunks.length} chunks.`);
-
-    for (const chunk of chunks) {
-      if (!chunk.trim()) continue;
-
-      const embedding = await generateEmbedding(chunk);
-
+    const rows = chunks.map((content, index) => ({
+      file_id: fileRecord.id,
+      content,
+      embedding: embeddings[index],
+    }));
+    for (let start = 0; start < rows.length; start += ROWS_PER_INSERT) {
       const { error } = await supabase
         .from('document_embeddings')
-        .insert({
-          file_id: fileId,
-          content: chunk,
-          embedding: embedding,
-        });
-
-      if (error) {
-        console.error('Error inserting chunk into Supabase:', error);
-        throw error;
-      }
+        .insert(rows.slice(start, start + ROWS_PER_INSERT));
+      if (error) throw error;
     }
-
-    console.log('Successfully processed and stored all document chunks.');
-    return { success: true, chunksProcessed: chunks.length };
-
   } catch (error) {
-    console.error('Failed to process document:', error);
-    return { success: false, error };
+    await deleteDocument(fileRecord.id).catch((cleanupError) =>
+      console.error('Could not clean up after a failed upload:', cleanupError),
+    );
+    throw error;
   }
+
+  return fileRecord.id;
+}
+
+/** Deletes a file and everything the chat knows from it. */
+export async function deleteDocument(fileId: string): Promise<void> {
+  // Chunks go first, because an older database may not remove them along with the file.
+  const { error: chunksError } = await supabase.from('document_embeddings').delete().eq('file_id', fileId);
+  if (chunksError) throw chunksError;
+
+  const { error: fileError } = await supabase.from('files').delete().eq('id', fileId);
+  if (fileError) throw fileError;
 }

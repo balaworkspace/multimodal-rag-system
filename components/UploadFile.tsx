@@ -1,145 +1,91 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useRef, useState } from "react";
+import { callApi, errorMessage } from "@/lib/api-client";
+import { ACCEPTED_FILES, findFileProblem } from "@/lib/file-types";
 
-export default function UploadFile() {
+type Status = { tone: "info" | "success" | "error"; text: string };
+
+const TONE_CLASSES: Record<Status["tone"], string> = {
+  info: "bg-indigo-500/10 text-indigo-200",
+  success: "bg-emerald-500/10 text-emerald-300",
+  error: "bg-red-500/10 text-red-300",
+};
+
+export default function UploadFile({ onUploaded }: { onUploaded: () => void }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const [fileName, setFileName] = useState<string>("");
-  const [fileSize, setFileSize] = useState<number>(0);
-  const [fileType, setFileType] = useState<string>("");
-  const [fileContent, setFileContent] = useState<string>("");
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = event.target.files?.[0] ?? null;
+    const problem = selected && findFileProblem(selected);
 
-  const [status, setStatus] = useState<string>("");
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-
-  const handleFileChange = () => {
-    const inputElement = fileInputRef.current;
-    if (!inputElement) return;
-
-    const files = inputElement.files;
-    if (!files || files.length === 0) return;
-
-    const file = files[0]; // ✅ Fixed: was `files` (FileList), now `files[0]` (File)
-
-    setStatus("Reading file locally...");
-
-    const reader = new FileReader();
-
-    reader.onload = (event) => {
-      if (!event || !event.target) return;
-
-      const text = event.target.result;
-      if (typeof text === "string") {
-        setFileContent(text);
-        setFileName(file.name);
-        setFileSize(file.size);
-        setFileType(file.type);
-        setStatus("File ready. Click upload to vectorize.");
-      } else {
-        setStatus("Error: Could not read file text.");
-      }
-    };
-
-    reader.onerror = () => {
-      setStatus("Error reading the file.");
-    };
-
-    reader.readAsText(file); // ✅ Now receives a real File/Blob
+    setFile(problem ? null : selected);
+    setStatus(problem ? { tone: "error", text: problem } : null);
   };
 
   const handleUpload = async () => {
-    if (!fileContent) {
-      setStatus("Please select a valid file first.");
-      return;
-    }
+    if (!file) return;
 
     setIsLoading(true);
-    setStatus("Uploading and processing document...");
+    setStatus({ tone: "info", text: "Reading and indexing your file. Long documents can take a few minutes." });
 
     try {
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          fileName,
-          fileSize,
-          fileType,
-          rawText: fileContent,
-        }),
-      });
-
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await callApi("/api/upload", { method: "POST", body: formData });
       const data = await response.json();
 
-      if (response.ok) {
-        setStatus(`Success! Processed ${data.chunks} chunks from your file.`);
-        setFileContent("");
-        setFileName("");
-
-        if (fileInputRef.current) {
-          fileInputRef.current.value = "";
-        }
-
-        setTimeout(() => {
-          setStatus("Success! Refresh the page to see it in your Knowledge Base.");
-        }, 3000);
-      } else {
-        setStatus(`Error: ${data.error}`);
-      }
+      const summary = `Added ${file.name} (${data.chunks} ${data.chunks === 1 ? "chunk" : "chunks"}).`;
+      setStatus({ tone: "success", text: data.warning ? `${summary} ${data.warning}` : summary });
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      onUploaded();
     } catch (error) {
-      console.error("Upload error:", error);
-      setStatus("An unexpected error occurred during upload.");
+      setStatus({ tone: "error", text: errorMessage(error) });
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="w-full max-w-md p-6 bg-white rounded-lg shadow-md border border-gray-200">
-      <h2 className="text-xl font-semibold mb-4 text-gray-800">1. Upload Document</h2>
-      <p className="text-sm text-gray-500 mb-4">
-        Upload a .txt or .md file to add it to the AI's knowledge base.
+    <section className="glass-panel rounded-xl p-6">
+      <h2 className="mb-2 text-lg font-semibold">1. Upload Document</h2>
+      <p id="upload-help" className="mb-4 text-sm text-slate-400">
+        Add a PDF, an image (PNG, JPG or WebP), or a .txt or .md file. Up to 4 MB.
       </p>
 
       <div className="flex flex-col gap-4">
         <input
           type="file"
-          accept=".txt,.md"
+          accept={ACCEPTED_FILES}
           ref={fileInputRef}
           onChange={handleFileChange}
-          className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer border border-gray-300 rounded-md p-2"
+          disabled={isLoading}
+          aria-label="Choose a file to upload"
+          aria-describedby="upload-help"
+          className="block w-full cursor-pointer rounded-lg border border-indigo-500/20 p-2 text-sm text-slate-300 file:mr-4 file:cursor-pointer file:rounded-md file:border-0 file:bg-indigo-500/15 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-indigo-200 hover:file:bg-indigo-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60"
         />
 
         <button
+          type="button"
           onClick={handleUpload}
-          disabled={!fileContent || isLoading}
-          className={`py-2 px-4 rounded-md font-medium text-white transition-colors ${
-            !fileContent || isLoading
-              ? "bg-gray-400 cursor-not-allowed"
-              : "bg-blue-600 hover:bg-blue-700"
+          disabled={!file || isLoading}
+          className={`rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white transition-colors hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-400 ${
+            isLoading ? "animate-pulse-glow" : ""
           }`}
         >
           {isLoading ? "Processing..." : "Upload & Vectorize"}
         </button>
 
-        {status && (
-          <div
-            className={`p-3 text-sm rounded-md ${
-              status.includes("Success")
-                ? "bg-green-100 text-green-700"
-                : status.includes("Uploading") ||
-                  status.includes("ready") ||
-                  status.includes("Reading")
-                ? "bg-blue-100 text-blue-700"
-                : "bg-red-100 text-red-700"
-            }`}
-          >
-            {status}
-          </div>
-        )}
+        <div role="status">
+          {status && (
+            <p className={`rounded-lg p-3 text-sm wrap-anywhere ${TONE_CLASSES[status.tone]}`}>{status.text}</p>
+          )}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

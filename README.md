@@ -1,5 +1,13 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Setup
+
+1. Create a [Supabase](https://supabase.com) project, then paste [supabase/schema.sql](supabase/schema.sql) into its SQL Editor and run it.
+2. Copy `.env.example` to `.env.local` and fill in all four values. `APP_PASSWORD` is the password people type to open the site.
+3. Run `npm install`.
+
+When you deploy, set the same four variables on your hosting provider first, and redeploy whenever you change one.
+
 ## Getting Started
 
 First, run the development server:

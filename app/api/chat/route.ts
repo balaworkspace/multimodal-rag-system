@@ -1,25 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { errorResponse } from '@/lib/errors';
+import { CHAT_MODEL, embedTexts, explainGeminiError, genAI } from '@/lib/gemini';
+import { hasValidSession, unauthorizedResponse } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
-import { generateEmbedding } from '@/lib/rag-engine';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 
-// Initialize Gemini for generating the final chat response
-const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-if (!apiKey) {
-  throw new Error('Missing GOOGLE_GENERATIVE_AI_API_KEY');
-}
-const genAI = new GoogleGenerativeAI(apiKey);
+/** How long to wait out a rate limit before telling the person to try again. */
+const RATE_LIMIT_WAIT_MS = 20_000;
 
 export async function POST(request: NextRequest) {
+  if (!hasValidSession(request)) return unauthorizedResponse();
+
   try {
     // 1. Get the user's question from the frontend
     const body = await request.json();
     const userMessage = body.message;
 
-    if (!userMessage) {
+    if (typeof userMessage !== 'string' || !userMessage.trim()) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
     }
-    const queryEmbedding = await generateEmbedding(userMessage);
+
+    // 2. Embed the question
+    const [queryEmbedding] = await embedTexts([userMessage], 'RETRIEVAL_QUERY', Date.now() + RATE_LIMIT_WAIT_MS);
+
     // 3. RETRIEVAL: Search Supabase for the most relevant document chunks
     const { data: matchedDocuments, error: matchError } = await supabase.rpc('match_documents', {
       query_embedding: queryEmbedding,
@@ -51,16 +53,15 @@ ${contextText}`;
     const finalPrompt = `${systemPrompt}\n\nUser Question: ${userMessage}`;
 
     // 6. Send to Gemini and create a Streaming Response
-    // We use gemini-1.5-flash as it is lightning fast for chat responses
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+    const model = genAI.getGenerativeModel({ model: CHAT_MODEL });
     const result = await model.generateContentStream(finalPrompt);
 
     // Convert Gemini's stream into a standard Web ReadableStream so the frontend can display it in real-time
+    const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
         for await (const chunk of result.stream) {
-          const chunkText = chunk.text();
-          controller.enqueue(new TextEncoder().encode(chunkText));
+          controller.enqueue(encoder.encode(chunk.text()));
         }
         controller.close();
       }
@@ -71,7 +72,6 @@ ${contextText}`;
     });
 
   } catch (error) {
-    console.error('Chat API Error:', error);
-    return NextResponse.json({ error: 'Failed to process chat request' }, { status: 500 });
+    return errorResponse(explainGeminiError(error), 'Failed to process chat request');
   }
 }

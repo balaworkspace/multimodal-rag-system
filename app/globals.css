@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
   --background: #030712;
   --foreground: #e2e8f0;
   --accent: #6366f1;
@@ -93,6 +94,10 @@ body {
   animation: pulseGlow 2s ease-in-out infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in-up, .animate-shimmer, .animate-pulse-glow { animation: none; }
+}
+
 /* ── Markdown Styles ──────────────────────────── */
 .markdown-body {
   font-size: 0.9rem;
@@ -118,6 +123,13 @@ body {
   padding-left: 1.4em;
   margin-bottom: 0.7em;
 }
+
+.markdown-body > :first-child { margin-top: 0; }
+.markdown-body > :last-child { margin-bottom: 0; }
+
+/* Tailwind removes list markers, so put them back */
+.markdown-body ul { list-style: disc; }
+.markdown-body ol { list-style: decimal; }
 
 .markdown-body li {
   margin-bottom: 0.25em;
