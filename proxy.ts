@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { hasValidSession, unauthorizedResponse } from '@/lib/session';
+import { getRole, unauthorizedResponse } from '@/lib/session';
 
 /** Sends signed-out visitors to the login page. Each API route also checks the session itself. */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const signedIn = hasValidSession(request);
+  const signedIn = getRole(request) !== null;
 
   if (pathname === '/login') {
     return signedIn ? NextResponse.redirect(new URL('/', request.url)) : NextResponse.next();

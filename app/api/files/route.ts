@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { listDemoFiles } from '@/lib/demo';
 import { errorResponse } from '@/lib/errors';
-import { hasValidSession, unauthorizedResponse } from '@/lib/session';
+import { getRole, unauthorizedResponse } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 export async function GET(request: NextRequest) {
-  if (!hasValidSession(request)) return unauthorizedResponse();
+  const role = getRole(request);
+  if (!role) return unauthorizedResponse();
 
   try {
+    if (role === 'demo') {
+      return NextResponse.json({ success: true, files: await listDemoFiles() });
+    }
+
     // Fetch all files sorted by latest upload
     const { data: files, error } = await supabase
       .from('files')

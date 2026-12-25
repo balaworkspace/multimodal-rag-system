@@ -3,13 +3,12 @@
 import { useState } from "react";
 import { callApi, errorMessage } from "@/lib/api-client";
 
-export default function LoginForm() {
+export default function LoginForm({ demoAvailable }: { demoAvailable: boolean }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const signIn = async (credentials: { password: string } | { demo: true }) => {
     setIsLoading(true);
     setError("");
 
@@ -17,13 +16,18 @@ export default function LoginForm() {
       await callApi("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify(credentials),
       });
       window.location.assign("/");
     } catch (error) {
       setError(errorMessage(error));
       setIsLoading(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    signIn({ password });
   };
 
   return (
@@ -53,6 +57,20 @@ export default function LoginForm() {
       >
         {isLoading ? "Signing in..." : "Sign in"}
       </button>
+
+      {demoAvailable && (
+        <div className="mt-6 border-t border-indigo-500/15 pt-6">
+          <button
+            type="button"
+            onClick={() => signIn({ demo: true })}
+            disabled={isLoading}
+            className="w-full rounded-lg border border-indigo-400/50 px-4 py-2 font-medium text-indigo-200 transition-colors hover:bg-indigo-500/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Try the demo
+          </button>
+          <p className="mt-2 text-sm text-slate-400">No password needed. Ask questions about a sample document.</p>
+        </div>
+      )}
     </form>
   );
 }

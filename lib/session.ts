@@ -3,6 +3,10 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 export const SESSION_COOKIE = 'rag_session';
 export const SESSION_SECONDS = 7 * 24 * 60 * 60;
+export const DEMO_SESSION_SECONDS = 2 * 60 * 60;
+
+/** The owner signed in with the password. Demo visitors did not, and may only read demo files. */
+export type Role = 'owner' | 'demo';
 
 let cachedKey: { password: string; key: Buffer } | undefined;
 
@@ -29,24 +33,41 @@ export function isCorrectPassword(input: unknown): boolean {
   return Boolean(password) && typeof input === 'string' && safeEqual(input, password!);
 }
 
-export function createSessionToken(): string {
+export function createSessionToken(role: Role): string {
   const password = process.env.APP_PASSWORD;
   if (!password) throw new Error('APP_PASSWORD is not set');
 
-  const expiresAt = String(Date.now() + SESSION_SECONDS * 1000);
-  return `${expiresAt}.${sign(expiresAt, password)}`;
+  // The role is part of what gets signed, so a demo token can't be edited into an owner token
+  const seconds = role === 'demo' ? DEMO_SESSION_SECONDS : SESSION_SECONDS;
+  const payload = `${role}:${Date.now() + seconds * 1000}`;
+  return `${payload}.${sign(payload, password)}`;
 }
 
-/** False when APP_PASSWORD is missing, so a misconfigured site stays locked instead of open. */
-export function hasValidSession(request: NextRequest): boolean {
+/** Null when signed out, and when APP_PASSWORD is missing, so a misconfigured site stays locked. */
+export function readSessionToken(token: string | undefined): Role | null {
   const password = process.env.APP_PASSWORD;
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
-  if (!password || !token) return false;
+  if (!password || !token) return null;
 
-  const [expiresAt, signature = ''] = token.split('.');
-  return safeEqual(signature, sign(expiresAt, password)) && Number(expiresAt) > Date.now();
+  const [payload, signature = ''] = token.split('.');
+  if (!safeEqual(signature, sign(payload, password))) return null;
+
+  const [role, expiresAt] = payload.split(':');
+  if (!(Number(expiresAt) > Date.now())) return null;
+  return role === 'owner' || role === 'demo' ? role : null;
+}
+
+export function getRole(request: NextRequest): Role | null {
+  return readSessionToken(request.cookies.get(SESSION_COOKIE)?.value);
 }
 
 export function unauthorizedResponse() {
   return NextResponse.json({ error: 'Your session has ended. Please sign in again.' }, { status: 401 });
+}
+
+/** For routes that change data. Returns the response to send back, or null if the owner is signed in. */
+export function rejectUnlessOwner(request: NextRequest) {
+  const role = getRole(request);
+  if (role === 'owner') return null;
+  if (role === null) return unauthorizedResponse();
+  return NextResponse.json({ error: 'The demo is read-only.' }, { status: 403 });
 }

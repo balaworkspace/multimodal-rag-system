@@ -5,7 +5,7 @@ import { extractText } from '@/lib/extract-text';
 import { findFileProblem, mimeTypeFor } from '@/lib/file-types';
 import { embedTexts } from '@/lib/gemini';
 import { storeDocument } from '@/lib/rag-engine';
-import { hasValidSession, unauthorizedResponse } from '@/lib/session';
+import { rejectUnlessOwner } from '@/lib/session';
 
 // The longest Vercel's free plan allows. Long documents may have to wait for Gemini's rate limit.
 export const maxDuration = 300;
@@ -17,7 +17,8 @@ const PROCESSING_MS = 240_000;
 const MAX_CHUNKS = 400;
 
 export async function POST(request: NextRequest) {
-  if (!hasValidSession(request)) return unauthorizedResponse();
+  const rejection = rejectUnlessOwner(request);
+  if (rejection) return rejection;
   const deadline = Date.now() + PROCESSING_MS;
 
   try {

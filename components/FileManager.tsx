@@ -13,6 +13,7 @@ export type FileRecord = {
 };
 
 type Props = {
+  readOnly: boolean;
   files: FileRecord[];
   listState: "loading" | "ready" | "failed";
   onChanged: () => Promise<void>;
@@ -21,7 +22,7 @@ type Props = {
 const SMALL_BUTTON =
   "rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60";
 
-export default function FileManager({ files, listState, onChanged }: Props) {
+export default function FileManager({ readOnly, files, listState, onChanged }: Props) {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -86,7 +87,7 @@ export default function FileManager({ files, listState, onChanged }: Props) {
                 </p>
               </div>
 
-              {confirmingId === file.id ? (
+              {readOnly ? null : confirmingId === file.id ? (
                 // Cancel sits where Delete was, so an accidental double-click does no harm
                 <div className="flex shrink-0 gap-1">
                   <button

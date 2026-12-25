@@ -8,6 +8,12 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 When you deploy, set the same four variables on your hosting provider first, and redeploy whenever you change one.
 
+## Public demo
+
+The login page shows a **Try the demo** button while at least one uploaded file has a name starting with `public-demo-`. Demo visitors need no password. They can only list and ask about those files, and can't upload or delete anything. To switch the demo on, sign in and upload [samples/public-demo-about-balamurugan.md](samples/public-demo-about-balamurugan.md). To switch it off, delete every `public-demo-` file.
+
+Demo questions use your Gemini quota. They are limited to 15 an hour per visitor and 60 an hour in total, counted separately by each server instance.
+
 ## Getting Started
 
 First, run the development server:

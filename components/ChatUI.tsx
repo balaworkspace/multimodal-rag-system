@@ -10,7 +10,13 @@ type Message = {
   content: string;
 };
 
-export default function ChatUI() {
+const DEMO_QUESTIONS = [
+  "How does this app answer questions?",
+  "What projects has Balamurugan built?",
+  "Where did he do his internships?",
+];
+
+export default function ChatUI({ isDemo }: { isDemo: boolean }) {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -26,11 +32,10 @@ export default function ChatUI() {
   const setAnswer = (content: string) =>
     setMessages((prev) => [...prev.slice(0, -1), { role: "ai", content }]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || isLoading) return;
+  const ask = async (question: string) => {
+    const userMessage = question.trim();
+    if (!userMessage || isLoading) return;
 
-    const userMessage = input.trim();
     setInput(""); // Clear input box
 
     // Show the question immediately, with an empty AI message that we fill as the stream comes in
@@ -64,13 +69,32 @@ export default function ChatUI() {
     }
   };
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    ask(input);
+  };
+
   return (
     <section className="glass-panel glow-accent mt-6 flex h-[min(600px,80vh)] flex-col overflow-hidden rounded-xl">
       <h2 className="border-b border-indigo-500/15 px-6 py-4 text-lg font-semibold">3. Ask Your Data</h2>
 
       {/* Chat History Area */}
       <div ref={historyRef} className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6" aria-live="polite">
-        {messages.length === 0 ? (
+        {messages.length === 0 && isDemo ? (
+          <div className="mt-10 flex flex-col items-center gap-3">
+            <p className="text-slate-400">Ask anything about the sample documents, or start with one of these:</p>
+            {DEMO_QUESTIONS.map((question) => (
+              <button
+                key={question}
+                type="button"
+                onClick={() => ask(question)}
+                className="rounded-lg border border-indigo-500/30 px-4 py-2 text-sm text-indigo-200 transition-colors hover:bg-indigo-500/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+              >
+                {question}
+              </button>
+            ))}
+          </div>
+        ) : messages.length === 0 ? (
           <p className="mt-16 text-center text-slate-400">
             Upload a document above, then ask a question about it here!
           </p>
@@ -107,8 +131,9 @@ export default function ChatUI() {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask a question about your uploaded documents..."
+          placeholder={isDemo ? "Ask a question about the sample documents..." : "Ask a question about your uploaded documents..."}
           aria-label="Your question"
+          maxLength={isDemo ? 300 : undefined}
           className="min-w-0 flex-1 rounded-lg border border-indigo-500/20 bg-slate-950/60 px-4 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
           disabled={isLoading}
         />

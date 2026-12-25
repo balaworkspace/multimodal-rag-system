@@ -6,7 +6,7 @@ import ChatUI from "./ChatUI";
 import FileManager, { type FileRecord } from "./FileManager";
 import UploadFile from "./UploadFile";
 
-export default function Dashboard() {
+export default function Dashboard({ isDemo }: { isDemo: boolean }) {
   const [files, setFiles] = useState<FileRecord[]>([]);
   const [listState, setListState] = useState<"loading" | "ready" | "failed">("loading");
 
@@ -31,10 +31,22 @@ export default function Dashboard() {
   return (
     <>
       <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-        <UploadFile onUploaded={refreshFiles} />
-        <FileManager files={files} listState={listState} onChanged={refreshFiles} />
+        {isDemo ? <DemoNotice /> : <UploadFile onUploaded={refreshFiles} />}
+        <FileManager readOnly={isDemo} files={files} listState={listState} onChanged={refreshFiles} />
       </div>
-      <ChatUI />
+      <ChatUI isDemo={isDemo} />
     </>
+  );
+}
+
+function DemoNotice() {
+  return (
+    <section className="glass-panel rounded-xl p-6">
+      <h2 className="mb-2 text-lg font-semibold">1. Demo Mode</h2>
+      <p className="text-sm text-slate-300">
+        Ask questions about the sample documents listed here. In the full app you can also upload PDFs, scans, images
+        and text files, and delete them.
+      </p>
+    </section>
   );
 }
